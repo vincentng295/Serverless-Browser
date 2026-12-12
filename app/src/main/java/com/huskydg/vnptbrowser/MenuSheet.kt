@@ -18,7 +18,7 @@ class MenuActions(
     val share: () -> Unit, val install: () -> Unit, val find: () -> Unit, val home: () -> Unit, val settings: () -> Unit,
     val setDesktop: (Boolean) -> Unit, val setWebRtc: (Boolean) -> Unit, val setBgPlay: (Boolean) -> Unit, val toggleVpn: () -> Unit,
     val cthulhuToggle: (Boolean) -> Unit, val cthulhuConfig: () -> Unit,
-    val clearData: () -> Unit, val trafficLog: () -> Unit, val crashLogs: () -> Unit, val connTest: () -> Unit, val engineInfo: () -> Unit,
+    val clearData: () -> Unit, val trafficLog: () -> Unit, val crashLogs: () -> Unit, val console: () -> Unit, val connTest: () -> Unit, val engineInfo: () -> Unit,
     val defaultBrowser: () -> Unit,
     val profiles: () -> Unit, val profileName: String,
     val adblockToggle: (Boolean) -> Unit, val adblockUpdate: () -> Unit, val adblockSub: String,
@@ -55,6 +55,7 @@ class MenuSheet(private val ui: Ui, private val store: Store, private val a: Men
 
         root.addView(row(R.drawable.ic_install, ctx.getString(R.string.menu_install), a.install))
         root.addView(row(R.drawable.ic_person, ctx.getString(R.string.profile_current, a.profileName), a.profiles))
+        root.addView(row(R.drawable.ic_terminal, R.string.menu_console, a.console))
 
         root.addView(switchRow(R.drawable.ic_desktop, ctx.getString(R.string.menu_desktop), null, store.desktop,
             { on -> a.setDesktop(on) }))

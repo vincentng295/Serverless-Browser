@@ -306,4 +306,25 @@
     <string name="connect_via_worker">Via Worker: %1$s</string>
     <string name="connect_via_proxy">Via proxy: %1$s</string>
     <string name="connect_via_direct">Direct connection (no proxy)</string>
+    <string name="menu_console">Console</string>
+    <string name="console_title">Console</string>
+    <string name="console_filter_hint">Filter</string>
+    <string name="console_empty">No messages yet. console.log output, JavaScript errors and failed requests of this tab show up here.</string>
+    <string name="console_input_hint">Run JavaScript…</string>
+    <string name="console_run">Run</string>
+    <string name="console_history">Previous command</string>
+    <string name="console_level">Log level</string>
+    <string name="console_more">More</string>
+    <string name="console_level_all">All levels</string>
+    <string name="console_level_errors">Errors</string>
+    <string name="console_level_warnings">Warnings</string>
+    <string name="console_level_logs">Info / Log</string>
+    <string name="console_level_debug">Debug</string>
+    <string name="console_copy">Copy</string>
+    <string name="console_copy_all">Copy all</string>
+    <string name="console_copied">Copied</string>
+    <string name="console_clear">Clear console</string>
+    <string name="console_navigated">Navigated to %1$s</string>
+    <string name="console_blocked">blocked by ad block</string>
+    <string name="console_no_tab">This tab is closed.</string>
 </resources>

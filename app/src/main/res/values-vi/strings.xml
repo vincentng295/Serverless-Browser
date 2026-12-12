@@ -306,4 +306,25 @@
     <string name="connect_via_worker">Qua Worker: %1$s</string>
     <string name="connect_via_proxy">Qua proxy: %1$s</string>
     <string name="connect_via_direct">Kết nối trực tiếp (không proxy)</string>
+    <string name="menu_console">Console</string>
+    <string name="console_title">Console</string>
+    <string name="console_filter_hint">Lọc</string>
+    <string name="console_empty">Chưa có thông báo nào. Kết quả console.log, lỗi JavaScript và request thất bại của tab này sẽ hiện ở đây.</string>
+    <string name="console_input_hint">Chạy JavaScript…</string>
+    <string name="console_run">Chạy</string>
+    <string name="console_history">Lệnh trước</string>
+    <string name="console_level">Mức log</string>
+    <string name="console_more">Thêm</string>
+    <string name="console_level_all">Tất cả mức</string>
+    <string name="console_level_errors">Lỗi</string>
+    <string name="console_level_warnings">Cảnh báo</string>
+    <string name="console_level_logs">Info / Log</string>
+    <string name="console_level_debug">Debug</string>
+    <string name="console_copy">Sao chép</string>
+    <string name="console_copy_all">Sao chép tất cả</string>
+    <string name="console_copied">Đã sao chép</string>
+    <string name="console_clear">Xóa console</string>
+    <string name="console_navigated">Đã chuyển tới %1$s</string>
+    <string name="console_blocked">bị chặn bởi chặn quảng cáo</string>
+    <string name="console_no_tab">Tab này đã đóng.</string>
 </resources>

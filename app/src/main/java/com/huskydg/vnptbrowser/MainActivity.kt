@@ -88,6 +88,8 @@ class Tab(val web: WebView) {
     var storage: WebStorage? = null
     var seed = 0 // per-profile fingerprint seed
     var ntp = false // local New Tab page is showing (must be rebuilt when colors change)
+    /** Menu -> Console: console.* messages, JS errors and failed requests of this tab. */
+    val console = ConsoleLog()
 }
 
 const val TMP_PREFIX = "tmp_"
@@ -531,6 +533,15 @@ open class MainActivity : AppCompatActivity() {
                     WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
                 else null
             }
+            // Console: failed / blocked requests (page or sub-resources)
+            override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
+                tab.console.add(ConLevel.NET, "${r.method} ${r.url} -> ${e.description} (${e.errorCode})")
+            }
+            override fun onReceivedHttpError(v: WebView, r: WebResourceRequest, e: WebResourceResponse) {
+                val blocked = e.statusCode == 403 && e.reasonPhrase == "Blocked"
+                tab.console.add(ConLevel.NET, "${r.method} ${r.url} -> " +
+                    if (blocked) getString(R.string.console_blocked) else "${e.statusCode} ${e.reasonPhrase ?: ""}".trim())
+            }
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val u = r.url.toString()
                 if (u.startsWith("http://") || u.startsWith("https://") || u.startsWith("about:") ||
@@ -545,6 +556,7 @@ open class MainActivity : AppCompatActivity() {
                 return true
             }
             override fun onPageStarted(v: WebView, u: String, f: Bitmap?) {
+                if (!isNewTabUrl(u)) tab.console.add(ConLevel.SYS, getString(R.string.console_navigated, u))
                 tab.url = if (isNewTabUrl(u)) "" else u
                 if (!isNewTabUrl(u)) tab.ntp = false
                 if (tab === cur) { setUrlText(tab.url); updateStar(); showBars(); refreshLock() }
@@ -569,6 +581,17 @@ open class MainActivity : AppCompatActivity() {
                 refreshLock()
                 progress.visibility = if (p >= 100) View.GONE else View.VISIBLE
                 if (p >= 100) swipe.isRefreshing = false
+            }
+            override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                val lvl = when (m.messageLevel()) {
+                    ConsoleMessage.MessageLevel.ERROR -> ConLevel.ERROR
+                    ConsoleMessage.MessageLevel.WARNING -> ConLevel.WARN
+                    ConsoleMessage.MessageLevel.DEBUG -> ConLevel.DEBUG
+                    else -> ConLevel.LOG
+                }
+                val src = if (m.sourceId().isNullOrEmpty()) "" else "${m.sourceId()}:${m.lineNumber()}"
+                tab.console.add(lvl, m.message() ?: "", src)
+                return super.onConsoleMessage(m) // keep the copy in logcat
             }
             override fun onReceivedIcon(v: WebView, icon: Bitmap?) {
                 val h = try { Uri.parse(v.url ?: "").host } catch (e: Exception) { null }
@@ -1242,6 +1265,33 @@ open class MainActivity : AppCompatActivity() {
         AdBlockPage(Ui(this, pal), store, pageHost, site, { cur?.web?.reload() }, adblockRoute(), { manual, force -> updateAdblock(manual, force) })
     }
 
+    /** Menu -> Console: log of the current tab + a prompt to run JavaScript in it. */
+    private fun showConsole() {
+        val tab = cur ?: return
+        val name = tab.url.takeIf { it.startsWith("http") }?.let { hostName(it) } ?: getString(R.string.new_tab)
+        showPage { ConsolePage(Ui(this, pal), tab.console, name, pageHost) { code -> consoleEval(tab, code) } }
+    }
+
+    /** Runs [code] in the page's global scope (like the DevTools console) and writes the result to the tab's console. */
+    private fun consoleEval(tab: Tab, code: String) {
+        val log = tab.console
+        log.remember(code)
+        log.add(ConLevel.INPUT, code)
+        if (tab !in tabs) { log.add(ConLevel.RESULT_ERR, getString(R.string.console_no_tab)); return }
+        val js = ConsoleLog.EVAL_JS.replace("__CODE__", org.json.JSONObject.quote(code))
+        tab.web.evaluateJavascript(js) { raw ->
+            val out = try { org.json.JSONTokener(raw ?: "null").nextValue() as? String } catch (_: Exception) { null } ?: (raw ?: "null")
+            when {
+                !out.startsWith("\u0000ERR") -> log.add(ConLevel.RESULT, out)
+                // The page's CSP forbids eval(): run the code directly instead. This path is not subject to the page CSP,
+                // but only gives the JSON-encoded value of the last expression.
+                out.contains("unsafe-eval") || out.contains("Content Security Policy") ->
+                    tab.web.evaluateJavascript(code) { r -> log.add(ConLevel.RESULT, r ?: "undefined") }
+                else -> log.add(ConLevel.RESULT_ERR, out.removePrefix("\u0000ERR"))
+            }
+        }
+    }
+
     private fun openDownload(e: Entry) {
         try {
             val uri = Uri.parse(e.url)
@@ -1300,6 +1350,7 @@ open class MainActivity : AppCompatActivity() {
             clearData = { clearData() },
             trafficLog = { showTrafficLog() },
             crashLogs = { showCrashLogs() },
+            console = { showConsole() },
             connTest = { showConnTest() },
             engineInfo = { showEngineInfo() },
             defaultBrowser = { setDefaultBrowser() },
