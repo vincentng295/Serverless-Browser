@@ -68,7 +68,7 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
         set(v) = sp.edit().putInt("mode", v).apply()
     /** Compat mode: try HTTP/3 (QUIC) to the Worker first, fall back to HTTP/2. */
     var http3: Boolean
-        get() = rc("h3").getBoolean("h3", false)
+        get() = rc("h3").getBoolean("h3", true)
         set(v) = sp.edit().putBoolean("h3", v).apply()
     /** Upstream proxy for HTTP / SOCKS5 modes (no Worker, no engine). */
     var proxyHost: String
