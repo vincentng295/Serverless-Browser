@@ -159,7 +159,15 @@ func (e *core) forward(w http.ResponseWriter, r *http.Request, scheme, hostport 
 	}
 
 	t0 := time.Now()
-	resp, err := rt.RoundTrip(out)
+	if r.ContentLength == 0 {
+		out.Body = http.NoBody // lets a failed HTTP/3 GET be retried over HTTP/2
+	}
+	var resp *http.Response
+	if local {
+		resp, err = rt.RoundTrip(out)
+	} else {
+		resp, err = e.workerRoundTrip(out)
+	}
 	if err != nil {
 		logf("COMPAT %-7s %s%s FAIL %v (%dms)", r.Method, host, shortPath(r.URL.Path), err, ms(t0))
 		http.Error(w, e.pageErr(host, err), 502)
@@ -172,7 +180,7 @@ func (e *core) forward(w http.ResponseWriter, r *http.Request, scheme, hostport 
 		if code := resp.Header.Get("X-Proxy-Error"); code != "" {
 			extra = "  worker-error=" + code
 		}
-		logf("COMPAT %-7s %s%s -> %d %s (%dms)%s", r.Method, host, shortPath(r.URL.Path), resp.StatusCode, human(sentBytes), ms(t0), extra)
+		logf("COMPAT %-7s %s%s -> %d %s %s (%dms)%s", r.Method, host, shortPath(r.URL.Path), resp.StatusCode, resp.Proto, human(sentBytes), ms(t0), extra)
 	}()
 	stripHop(resp.Header)
 	for k, v := range resp.Header { // Location, Set-Cookie... kept as is

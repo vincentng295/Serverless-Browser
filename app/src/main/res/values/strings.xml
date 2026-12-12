@@ -349,4 +349,5 @@
     <string name="us_unsupported">This WebView cannot inject scripts. Update Android System WebView.</string>
     <string name="us_imported">Imported: %1$d, failed: %2$d</string>
     <string name="us_unsupported_api">These features are not supported</string>
+    <string name="field_http3">HTTP/3 (QUIC), falls back to HTTP/2</string>
 </resources>

@@ -1758,6 +1758,9 @@ open class MainActivity : AppCompatActivity() {
         val worker = field("Worker hostname", store.workerHost)
         val ip = field(getString(R.string.field_forced_ip), store.forcedIp)
         val secret = field(getString(R.string.field_secret), store.workerSecret)
+        val h3Sw = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
+            text = getString(R.string.field_http3); isChecked = store.http3; textSize = 15f; setTextColor(pal.onSurface)
+        }.also { box.addView(it, LinearLayout.LayoutParams(-1, -2)) }
         val pxHost = field(getString(R.string.field_proxy_host), store.proxyHost)
         val pxPort = field(getString(R.string.field_proxy_port), if (store.proxyPort > 0) store.proxyPort.toString() else "")
             .apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER }
@@ -1776,6 +1779,7 @@ open class MainActivity : AppCompatActivity() {
             listOf(worker, ip, secret).forEach { it.til().visibility = if (eng) View.VISIBLE else View.GONE }
             listOf(pxHost, pxPort).forEach { it.til().visibility = if (prox) View.VISIBLE else View.GONE }
             listOf(pxUser, pxPass).forEach { it.til().visibility = if (selMode == Store.MODE_HTTP) View.VISIBLE else View.GONE }
+            h3Sw.visibility = if (selMode == 0) View.VISIBLE else View.GONE
             vpnLabel.visibility = if (eng) View.VISIBLE else View.GONE; vpnInfo.visibility = vpnLabel.visibility
         }
         showModeInfo()
@@ -1784,9 +1788,11 @@ open class MainActivity : AppCompatActivity() {
         val connFields = listOf(worker, ip, secret, pxHost, pxPort, pxUser, pxPass)
         var inherit = !store.isMain && !store.ownConnection
         var ownSnap: Pair<List<String>, Int>? = null
-        fun lockConn() { connFields.forEach { it.isEnabled = !inherit }; modeBtn.isEnabled = !inherit }
+        var ownH3 = h3Sw.isChecked
+        fun lockConn() { connFields.forEach { it.isEnabled = !inherit }; modeBtn.isEnabled = !inherit; h3Sw.isEnabled = !inherit }
         fun fillConn(src: Store) {
             selMode = src.mode.coerceIn(0, 4)
+            h3Sw.isChecked = src.http3
             listOf(src.workerHost, src.forcedIp, src.workerSecret, src.proxyHost, if (src.proxyPort > 0) src.proxyPort.toString() else "", src.proxyUser, src.proxyPass)
                 .forEachIndexed { i, t -> connFields[i].setText(t) }
             showModeInfo()
@@ -1795,8 +1801,8 @@ open class MainActivity : AppCompatActivity() {
             val sw = com.google.android.material.materialswitch.MaterialSwitch(this).apply {
                 text = getString(R.string.profile_conn_inherit); isChecked = inherit; textSize = 15f; setTextColor(pal.onSurface)
                 setOnCheckedChangeListener { _, c ->
-                    if (c) { ownSnap = connFields.map { it.text.toString() } to selMode; fillConn(mainSt) }
-                    else ownSnap?.let { (t, m) -> t.forEachIndexed { i, x -> connFields[i].setText(x) }; selMode = m; showModeInfo() }
+                    if (c) { ownSnap = connFields.map { it.text.toString() } to selMode; ownH3 = h3Sw.isChecked; fillConn(mainSt) }
+                    else ownSnap?.let { (t, m) -> t.forEachIndexed { i, x -> connFields[i].setText(x) }; selMode = m; h3Sw.isChecked = ownH3; showModeInfo() }
                     inherit = c; lockConn()
                 }
             }
@@ -1815,7 +1821,7 @@ open class MainActivity : AppCompatActivity() {
             .setView(ScrollView(this).apply { addView(box) })
             .setPositiveButton(getString(R.string.save)) { _, _ ->
                 val port = pxPort.text.toString().trim().toIntOrNull() ?: 0
-                fun connSig() = listOf(store.workerHost, store.forcedIp, store.mode, store.proxyHost, store.proxyPort, store.proxyUser, store.proxyPass, store.workerSecret)
+                fun connSig() = listOf(store.workerHost, store.forcedIp, store.mode, store.proxyHost, store.proxyPort, store.proxyUser, store.proxyPass, store.workerSecret, store.http3)
                 val before = connSig()
                 // Only settings that actually changed are written: in a user profile an untouched setting keeps following the main profile
                 if (!store.isMain && inherit) store.useOwnConnection(false)
@@ -1827,6 +1833,7 @@ open class MainActivity : AppCompatActivity() {
                     store.forcedIp = ip.text.toString().trim()
                     store.mode = selMode
                     store.workerSecret = secret.text.toString().trim()
+                    store.http3 = h3Sw.isChecked
                 }
                 val changed = connSig() != before
                 val newHome = normalize(home.text.toString().ifBlank { Store.HOME_DEFAULT })
@@ -1997,6 +2004,7 @@ open class MainActivity : AppCompatActivity() {
             try {
                 // VPN Mode keeps the engine running while the Activity is gone: attach to it instead of restarting it
                 val existing = if (reuse) Engine.proxyPort().toInt() else 0
+                Engine.setHTTP3(store.http3)
                 val port = if (existing != 0) existing else Engine.start((if (SecondWindow.active) java.io.File(filesDir, SecondWindow.SUFFIX).apply { mkdirs() } else filesDir).absolutePath, worker, ip, 0, mode.toLong(), secret).toInt()
                 // Blind mode: normal sites are validated by the WebView itself; the local CA only covers Cloudflare-hosted sites
                 caCert = parseCa(Engine.caCertPEM()) // Blind mode also needs it for Cloudflare-hosted sites (served directly)

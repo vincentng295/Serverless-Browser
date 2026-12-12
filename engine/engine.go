@@ -34,6 +34,7 @@ type core struct {
 	cfCache                     map[string]*cfInfo
 	ca                          *localCA
 	rt                          *http.Transport
+	h3                          h3State // optional HTTP/3 to the Worker (h3.go)
 	ln                          net.Listener
 	mu                          sync.Mutex
 	vpnMu                       sync.Mutex // VPN Mode SOCKS5 inbound (socks.go)
@@ -144,6 +145,7 @@ func Stop() {
 		cur.stopVPN()
 		cur.ln.Close()
 		cur.rt.CloseIdleConnections()
+		cur.h3Close()
 		cur.dt.CloseIdleConnections()
 		cur.lt.CloseIdleConnections()
 		cur.dohc.CloseIdleConnections()

@@ -43,7 +43,7 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
         sp.edit().apply {
             if (own) {
                 putString("worker", workerHost); putString("ip", forcedIp); putInt("mode", mode); putString("pxhost", proxyHost)
-                putInt("pxport", proxyPort); putString("pxuser", proxyUser); putString("pxpass", proxyPass); putString("secret", workerSecret)
+                putInt("pxport", proxyPort); putString("pxuser", proxyUser); putString("pxpass", proxyPass); putString("secret", workerSecret); putBoolean("h3", http3)
             }
             putBoolean("conn_own", own)
         }.apply()
@@ -66,6 +66,10 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
     var mode: Int
         get() = rc("mode").getInt("mode", 0)
         set(v) = sp.edit().putInt("mode", v).apply()
+    /** Compat mode: try HTTP/3 (QUIC) to the Worker first, fall back to HTTP/2. */
+    var http3: Boolean
+        get() = rc("h3").getBoolean("h3", false)
+        set(v) = sp.edit().putBoolean("h3", v).apply()
     /** Upstream proxy for HTTP / SOCKS5 modes (no Worker, no engine). */
     var proxyHost: String
         get() = rc("pxhost").getString("pxhost", "") ?: ""
@@ -180,9 +184,9 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
         const val WEB_PREFIX = "u_"
         private const val PROFILE_SP = "vnpt_p_"
         /** Settings a profile can override. Everything else (bookmarks, history, downloads, fingerprint seed) is always per profile. */
-        val SETTING_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret", "home", "desktop",
+        val SETTING_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret", "h3", "home", "desktop",
             "rtcguard", "cthulhu", "cthsafe", "cthoff", "cookies3p", "search", "dark", "zoom", "adblock", "adwhite")
-        val CONNECTION_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret")
+        val CONNECTION_KEYS = setOf("worker", "ip", "mode", "pxhost", "pxport", "pxuser", "pxpass", "secret", "h3")
         fun webProfileName(id: String) = WEB_PREFIX + id
 
         private fun mainSp(ctx: Context) = ctx.getSharedPreferences("vnpt", Context.MODE_PRIVATE)
