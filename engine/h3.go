@@ -16,13 +16,14 @@ import (
 	"github.com/quic-go/quic-go/http3"
 )
 
+// HTTP/3 to the Worker: Compat mode requests here, Blind mode tunnels in h3tunnel.go.
 // Compat mode over HTTP/3 (QUIC) to the Worker, with the same rules as TCP: forced IP, TLS 1.3 + ECH mandatory.
 // Carriers often block or throttle UDP, so every failure to connect falls back to HTTP/2 (e.rt) and HTTP/3 is left
-// alone for a while. WebSockets always use HTTP/1.1 over TCP.
+// alone for a while. Compat WebSockets always use HTTP/1.1 over TCP.
 
 var useH3 atomic.Bool
 
-// SetHTTP3: try HTTP/3 first for Compat mode requests. Safe to call at any time.
+// SetHTTP3: try HTTP/3 first (Compat requests and Blind tunnels). Safe to call at any time.
 func SetHTTP3(on bool) { useH3.Store(on) }
 
 const (
@@ -79,7 +80,7 @@ func (e *core) dialH3(ctx context.Context) (*quic.Conn, error) {
 		MinVersion:                     tls.VersionTLS13,
 		NextProtos:                     []string{http3.NextProtoH3},
 		EncryptedClientHelloConfigList: ech,
-	}, &quic.Config{MaxIdleTimeout: 20 * time.Second})
+	}, e.quicConfig())
 	if err != nil {
 		return nil, err
 	}
@@ -88,6 +89,15 @@ func (e *core) dialH3(ctx context.Context) (*quic.Conn, error) {
 		return nil, errors.New("ECH not accepted")
 	}
 	return conn, nil
+}
+
+// quicConfig: Blind tunnels can stay silent for minutes (long polling), so that mode pings to keep the connection.
+func (e *core) quicConfig() *quic.Config {
+	c := &quic.Config{MaxIdleTimeout: 20 * time.Second}
+	if e.mode == modeBlind {
+		c.KeepAlivePeriod = 8 * time.Second
+	}
+	return c
 }
 
 // h3Fail drops the connection after a failed request.

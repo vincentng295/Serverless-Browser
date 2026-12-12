@@ -226,7 +226,7 @@ func (e *core) vpnDial(host string, port int) (net.Conn, string, error) {
 	viaWorker := func() (net.Conn, string, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
-		w, err := e.dialTunnel(ctx, host, ps)
+		w, err := e.openTunnel(ctx, host, ps)
 		if err != nil {
 			return nil, "", err
 		}

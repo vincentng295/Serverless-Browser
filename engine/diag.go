@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -93,21 +94,24 @@ func Diagnose() string {
 		return clip(string(body), 140), nil
 	})
 
-	if e.mode == modeCompat && useH3.Load() && !failed {
-		// optional: a failure here only means requests use HTTP/2
+	if useH3.Load() && !failed {
+		// optional: a failure here only means HTTP/2 (Compat) or WebSocket (Blind) is used
 		t := time.Now()
 		if info, err := e.h3Health(ctx); err != nil {
-			fmt.Fprintf(&sb, "! HTTP/3 (QUIC) unavailable, using HTTP/2 (%dms)\n    %v\n", ms(t), err)
+			fmt.Fprintf(&sb, "! HTTP/3 (QUIC) unavailable, using TCP (%dms)\n    %v\n", ms(t), err)
 		} else {
 			fmt.Fprintf(&sb, "✓ HTTP/3 (QUIC) (%dms)\n    %s\n", ms(t), info)
 		}
 	}
 
-	var up *wsConn
+	var up net.Conn
 	step("4. Open tunnel to "+diagHost+":443", func() (string, error) {
 		var err error
-		up, err = e.dialTunnel(ctx, diagHost, "443")
-		return "", err
+		up, err = e.openTunnel(ctx, diagHost, "443")
+		if _, ok := up.(*h3Tunnel); ok {
+			return "over HTTP/3", err
+		}
+		return "over WebSocket", err
 	})
 	if up != nil {
 		defer up.Close()

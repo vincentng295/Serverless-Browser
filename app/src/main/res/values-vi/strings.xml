@@ -349,5 +349,5 @@
     <string name="us_unsupported">WebView này không chèn được script. Hãy cập nhật Android System WebView.</string>
     <string name="us_imported">Đã nhập: %1$d, lỗi: %2$d</string>
     <string name="us_unsupported_api">Các tính năng sau chưa được hỗ trợ</string>
-    <string name="field_http3">HTTP/3 (QUIC), tự lùi về HTTP/2</string>
+    <string name="field_http3">HTTP/3 (QUIC), tự lùi về TCP</string>
 </resources>

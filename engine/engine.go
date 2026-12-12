@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -34,7 +35,9 @@ type core struct {
 	cfCache                     map[string]*cfInfo
 	ca                          *localCA
 	rt                          *http.Transport
-	h3                          h3State // optional HTTP/3 to the Worker (h3.go)
+	h3                          h3State      // optional HTTP/3 to the Worker (h3.go)
+	h3Tunnels                   atomic.Int32 // open Blind tunnels over HTTP/3
+	h3NoTunnel                  atomic.Int64 // unix nanos: no HTTP/3 tunnels before this (old worker.js)
 	ln                          net.Listener
 	mu                          sync.Mutex
 	vpnMu                       sync.Mutex // VPN Mode SOCKS5 inbound (socks.go)

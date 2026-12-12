@@ -4,6 +4,8 @@
 //            The Worker sees HTTP in clear (the app decrypts HTTPS locally) and strips WebView fingerprints.
 //   Blind  : wss://<worker>/_t?h=<host>&p=<port>[&k=<secret>]  ->  raw TCP relay to host:port.
 //            TLS runs end-to-end between the browser and the destination site; the Worker only sees ciphertext.
+//            Over HTTP/3 the same relay is a streaming POST /_t (Content-Type: application/grpc): request body = upload,
+//            response body = one 0x00 byte once connected, then the download.
 //   Health : GET /_health  ->  JSON, used by the app's "Connection test" to check this version is deployed.
 //
 // Errors are always JSON { ok:false, code, message } with the HTTP status below and an `X-Proxy-Error: <code>` header:
@@ -11,7 +13,7 @@
 //   400 bad_target         Blind: missing/invalid h or p
 //   403 forbidden          Blind: wrong or missing secret (k)
 //   403 target_not_allowed Blind: Workers refused the destination (e.g. Cloudflare-hosted sites)
-//   426 upgrade_required   Blind: request was not a WebSocket upgrade
+//   426 upgrade_required   Blind: request was neither a WebSocket upgrade nor a streaming POST
 //   502 connect_failed     Blind: TCP connect to the destination failed (message has the reason)
 //   502 upstream_failed    Compat: fetch() to the destination threw
 //   504 connect_timeout    Blind: destination did not accept the TCP connection in time
@@ -21,7 +23,7 @@
 
 import { connect } from 'cloudflare:sockets'
 
-const VERSION = 3
+const VERSION = 4
 const CONNECT_TIMEOUT_MS = 10000
 
 // Optional shared secret for Blind mode (the TCP relay is more abusable than an HTTP proxy).
@@ -61,8 +63,9 @@ export default {
 
 // ======================== Blind mode: WebSocket <-> TCP relay ========================
 async function handleTunnel(request, url) {
-  if ((request.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') {
-    return fail(426, 'upgrade_required', 'Expected a WebSocket upgrade request')
+  const stream = request.method === 'POST' && !!request.body
+  if (!stream && (request.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') {
+    return fail(426, 'upgrade_required', 'Expected a WebSocket upgrade or a streaming POST')
   }
   if (SECRET && url.searchParams.get('k') !== SECRET) {
     return fail(403, 'forbidden', 'Missing or wrong secret')
@@ -91,6 +94,8 @@ async function handleTunnel(request, url) {
   } finally {
     clearTimeout(timer)
   }
+
+  if (stream) return streamTunnel(request, sock)
 
   const pair = new WebSocketPair()
   const [client, server] = [pair[0], pair[1]]
@@ -133,6 +138,40 @@ async function handleTunnel(request, url) {
   })).catch(closeAll)
 
   return new Response(null, { status: 101, webSocket: client })
+}
+
+// ======================== Blind mode: streaming POST <-> TCP relay ========================
+function streamTunnel(request, sock) {
+  const close = () => { try { sock.close() } catch (_) {} }
+
+  // browser -> destination
+  request.body.pipeTo(sock.writable).catch(close)
+
+  // destination -> browser. The first byte goes out at once so the client knows the stream is live.
+  const reader = sock.readable.getReader()
+  let greeted = false
+  const body = new ReadableStream({
+    async pull(controller) {
+      if (!greeted) {
+        greeted = true
+        controller.enqueue(new Uint8Array(1))
+        return
+      }
+      try {
+        const { value, done } = await reader.read()
+        if (!done) return controller.enqueue(value)
+        controller.close()
+      } catch (e) {
+        controller.error(e)
+      }
+      close()
+    },
+    cancel: close,
+  })
+
+  return new Response(body, {
+    headers: { 'content-type': 'application/grpc', 'cache-control': 'no-store', 'x-tunnel': 'stream' },
+  })
 }
 
 // ======================== Compat mode: HTTP/WebSocket proxy ========================

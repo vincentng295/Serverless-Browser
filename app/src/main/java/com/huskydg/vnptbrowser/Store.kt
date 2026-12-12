@@ -66,7 +66,7 @@ class Store(ctx: Context, val profileId: String = activeId(ctx)) {
     var mode: Int
         get() = rc("mode").getInt("mode", 0)
         set(v) = sp.edit().putInt("mode", v).apply()
-    /** Compat mode: try HTTP/3 (QUIC) to the Worker first, fall back to HTTP/2. */
+    /** Compat and Blind: try HTTP/3 (QUIC) to the Worker first, fall back to TCP (HTTP/2 or WebSocket). */
     var http3: Boolean
         get() = rc("h3").getBoolean("h3", true)
         set(v) = sp.edit().putBoolean("h3", v).apply()

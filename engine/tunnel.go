@@ -21,7 +21,7 @@ import (
 
 // Blind mode: the Worker is a dumb TCP relay. The browser's TLS session runs end-to-end with the
 // destination site; this file only moves raw bytes between the browser and the Worker over a
-// WebSocket (itself carried over TLS 1.3 + ECH). The Worker never sees plaintext HTTPS.
+// WebSocket, or an HTTP/3 stream (h3tunnel.go), both carried over TLS 1.3 + ECH. The Worker never sees plaintext HTTPS.
 
 const (
 	wsGUID     = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -77,14 +77,7 @@ func (e *core) dialTunnel(ctx context.Context, host, port string) (*wsConn, erro
 	if resp.StatusCode != http.StatusSwitchingProtocols {
 		te := &tunnelErr{status: resp.StatusCode, code: resp.Header.Get("X-Proxy-Error")}
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		var j struct {
-			Message string `json:"message"`
-		}
-		if json.Unmarshal(body, &j) == nil && j.Message != "" {
-			te.msg = j.Message
-		} else {
-			te.msg = string(body)
-		}
+		te.msg = workerMessage(body)
 		raw.Close()
 		return nil, te
 	}
@@ -218,6 +211,17 @@ func (t *tunnelErr) Error() string {
 	return fmt.Sprintf("Worker error %s (HTTP %d): %s", t.code, t.status, clip(t.msg, 160))
 }
 
+// workerMessage extracts the message of a worker.js `fail()` body.
+func workerMessage(body []byte) string {
+	var j struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(body, &j) == nil && j.Message != "" {
+		return j.Message
+	}
+	return string(body)
+}
+
 // net.Conn plumbing so a wsConn can carry a tls.Client (used by Diagnose).
 func (w *wsConn) LocalAddr() net.Addr                { return w.c.LocalAddr() }
 func (w *wsConn) RemoteAddr() net.Addr               { return w.c.RemoteAddr() }
@@ -308,7 +312,7 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 	if direct != "" {
 		up, err = e.dialLocal(ctx, direct)
 	} else {
-		up, err = e.dialTunnel(ctx, host, port)
+		up, err = e.openTunnel(ctx, host, port)
 	}
 	cancel()
 	if err != nil {
@@ -319,7 +323,11 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 	}
 	defer up.Close()
 	tOpen := time.Now()
-	logf("BLIND  %-7s %s tunnel open (%dms)", kind, target, tOpen.Sub(t0).Milliseconds())
+	via := ""
+	if _, ok := up.(*h3Tunnel); ok {
+		via = " over HTTP/3"
+	}
+	logf("BLIND  %-7s %s tunnel open%s (%dms)", kind, target, via, tOpen.Sub(t0).Milliseconds())
 
 	if connect {
 		c.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))

@@ -1779,7 +1779,7 @@ open class MainActivity : AppCompatActivity() {
             listOf(worker, ip, secret).forEach { it.til().visibility = if (eng) View.VISIBLE else View.GONE }
             listOf(pxHost, pxPort).forEach { it.til().visibility = if (prox) View.VISIBLE else View.GONE }
             listOf(pxUser, pxPass).forEach { it.til().visibility = if (selMode == Store.MODE_HTTP) View.VISIBLE else View.GONE }
-            h3Sw.visibility = if (selMode == 0) View.VISIBLE else View.GONE
+            h3Sw.visibility = if (eng) View.VISIBLE else View.GONE
             vpnLabel.visibility = if (eng) View.VISIBLE else View.GONE; vpnInfo.visibility = vpnLabel.visibility
         }
         showModeInfo()
