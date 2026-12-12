@@ -1150,9 +1150,27 @@ open class MainActivity : AppCompatActivity() {
         val s = t.trim()
         return when {
             s.startsWith("http://") || s.startsWith("https://") -> s
+            isLanInput(s) -> "http://$s"
             s.contains(".") && !s.contains(" ") -> "https://$s"
             else -> Store.SEARCH_ACTIONS[store.searchEngine.coerceIn(0, 2)] + "?q=" + java.net.URLEncoder.encode(s, "UTF-8")
         }
+    }
+
+    /** "192.168.1.1", "nas.lan:8080/x", "localhost:3000": typed without a scheme, LAN devices mostly speak plain HTTP. */
+    private fun isLanInput(s: String): Boolean {
+        if (s.contains(" ")) return false
+        val host = android.net.Uri.parse("http://$s").host ?: return false
+        // a bare word ("router") stays a search unless it has a port or a path
+        return Engine.isLocalHost(host) && (host == "localhost" || host.contains(".") || s.contains(":") || s.contains("/"))
+    }
+
+    /** HTTP / SOCKS5 modes have no engine in between: tell WebView itself to skip the proxy for the LAN. */
+    private fun addLanBypass(b: ProxyConfig.Builder) {
+        b.bypassSimpleHostnames()
+        listOf("localhost", "*.localhost", "*.local", "*.lan", "*.home.arpa", "*.internal", "*.home",
+            "*.localdomain", "*.intranet", "*.corp", "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12",
+            "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10", "[::1]", "fc00::/7", "fe80::/10"
+        ).forEach { b.addBypassRule(it) }
     }
 
     private fun go(input: String) {
@@ -1892,6 +1910,7 @@ open class MainActivity : AppCompatActivity() {
             Store.MODE_HTTP -> b.addProxyRule("http://$host:$port")
             else -> b.addProxyRule("socks5://$host:$port") // no DIRECT fallback: fail-closed
         }
+        if (m != Store.MODE_DIRECT) addLanBypass(b)
         ProxyController.getInstance().setProxyOverride(b.build(), androidx.core.content.ContextCompat.getMainExecutor(this)) { finish() }
     }
 

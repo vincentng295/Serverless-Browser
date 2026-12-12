@@ -283,9 +283,33 @@ func (e *core) serveBlind(c net.Conn, br *bufio.Reader, req *http.Request) {
 		}
 	}
 
+	// LAN goes straight out. So does plain HTTP / ws to a Cloudflare site, which the Worker is not allowed to dial.
+	local := IsLocalHost(host)
+	direct := ""
+	if local {
+		direct = target
+	} else if cfWebPorts[port] && (!connect || port == "80") {
+		cctx, ccancel := context.WithTimeout(context.Background(), 8*time.Second)
+		info, cerr := e.classify(cctx, host)
+		ccancel()
+		if cerr == nil && info.cf {
+			fctx, fcancel := context.WithTimeout(context.Background(), 10*time.Second)
+			if ip, ferr := e.forcedAddr(fctx); ferr == nil {
+				direct = net.JoinHostPort(ip, port)
+			}
+			fcancel()
+		}
+	}
+
 	t0 := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-	up, err := e.dialTunnel(ctx, host, port)
+	var up io.ReadWriteCloser
+	var err error
+	if direct != "" {
+		up, err = e.dialLocal(ctx, direct)
+	} else {
+		up, err = e.dialTunnel(ctx, host, port)
+	}
 	cancel()
 	if err != nil {
 		logf("BLIND  %-7s %s FAIL %v (%dms)", kind, target, err, ms(t0))

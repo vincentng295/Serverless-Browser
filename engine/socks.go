@@ -7,7 +7,6 @@ import (
 	"io"
 	"net"
 	"strconv"
-	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -234,6 +233,13 @@ func (e *core) vpnDial(host string, port int) (net.Conn, string, error) {
 		return w, "worker", nil
 	}
 
+	if IsLocalHost(host) {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		c, err := e.dialLocal(ctx, net.JoinHostPort(host, ps))
+		return c, "lan", err
+	}
+
 	if ip := net.ParseIP(host); ip != nil {
 		if !publicIP(ip) {
 			return nil, "", &tunnelErr{status: 403, code: "forbidden", msg: "private, loopback or link-local address"}
@@ -245,8 +251,8 @@ func (e *core) vpnDial(host string, port int) (net.Conn, string, error) {
 		return viaWorker()
 	}
 
-	if host == "" || host == "localhost" || strings.HasSuffix(host, ".localhost") {
-		return nil, "", &tunnelErr{status: 403, code: "forbidden", msg: "local name"}
+	if host == "" {
+		return nil, "", &tunnelErr{status: 403, code: "forbidden", msg: "empty host"}
 	}
 	if cfWebPorts[ps] {
 		cctx, ccancel := context.WithTimeout(context.Background(), 8*time.Second)

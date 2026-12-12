@@ -29,6 +29,7 @@ type core struct {
 	host                        string
 	dohc                        *http.Client
 	dt                          *http.Transport // direct-to-Cloudflare transport (Blind mode, Cloudflare-hosted sites)
+	lt                          *http.Transport // direct to the LAN
 	cfMu                        sync.Mutex
 	cfCache                     map[string]*cfInfo
 	ca                          *localCA
@@ -112,6 +113,13 @@ func Start(dir, workerHost, forcedIP string, port, mode int, secret string) (int
 			return e.dialWorker(ctx, []string{"h2", "http/1.1"})
 		},
 	}
+	e.lt = &http.Transport{ // plain HTTP to the LAN: no proxy
+		MaxIdleConnsPerHost: 8,
+		IdleConnTimeout:     30 * time.Second,
+		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+			return e.dialLocal(ctx, addr)
+		},
+	}
 	ln, host, err := listenLoopback(port)
 	if err != nil {
 		return 0, err
@@ -137,6 +145,7 @@ func Stop() {
 		cur.ln.Close()
 		cur.rt.CloseIdleConnections()
 		cur.dt.CloseIdleConnections()
+		cur.lt.CloseIdleConnections()
 		cur.dohc.CloseIdleConnections()
 		cur = nil
 	}

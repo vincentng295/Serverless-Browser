@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -39,6 +40,10 @@ func (e *core) serveClient(c net.Conn) {
 	req, err := http.ReadRequest(br)
 	if err != nil {
 		c.Close()
+		return
+	}
+	if req.Method == http.MethodConnect && IsLocalHost(req.URL.Hostname()) {
+		e.spliceLocal(c, br, req.Host)
 		return
 	}
 	if e.mode == modeBlind {
@@ -129,6 +134,10 @@ func (e *core) forward(w http.ResponseWriter, r *http.Request, scheme, hostport 
 		target = r.URL.String()
 	}
 	upURL := "https://" + e.workerHost + "/" + target
+	rt, local := http.RoundTripper(e.rt), false
+	if u, err := url.Parse(target); err == nil && u.Scheme == "http" && IsLocalHost(u.Hostname()) {
+		upURL, rt, local = target, e.lt, true
+	}
 
 	if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 		e.forwardWS(w, r, upURL)
@@ -144,11 +153,13 @@ func (e *core) forward(w http.ResponseWriter, r *http.Request, scheme, hostport 
 	stripHop(out.Header)
 	scrub(out.Header)
 	out.ContentLength = r.ContentLength
-	out.Host = e.workerHost
-	out.Header.Set("X-Original-Host", host)
+	if !local {
+		out.Host = e.workerHost
+		out.Header.Set("X-Original-Host", host)
+	}
 
 	t0 := time.Now()
-	resp, err := e.rt.RoundTrip(out)
+	resp, err := rt.RoundTrip(out)
 	if err != nil {
 		logf("COMPAT %-7s %s%s FAIL %v (%dms)", r.Method, host, shortPath(r.URL.Path), err, ms(t0))
 		http.Error(w, e.pageErr(host, err), 502)
