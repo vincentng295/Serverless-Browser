@@ -40,6 +40,9 @@ type core struct {
 	vpnURI                      string
 	ech                         []byte
 	echExp                      time.Time
+	donorMu                     sync.Mutex
+	donor                       []byte // shared Cloudflare ECHConfigList, for sites that publish none
+	donorExp                    time.Time
 }
 
 var cur *core

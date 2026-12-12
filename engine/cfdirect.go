@@ -167,9 +167,15 @@ func (e *core) classify(ctx context.Context, host string) (*cfInfo, error) {
 			}
 		}
 	}
-	if info.cf && rh.err == nil {
-		if cfg, _, err := parseHTTPSRR(rh.m); err == nil {
-			info.ech = cfg
+	if info.cf {
+		if rh.err == nil {
+			if cfg, _, err := parseHTTPSRR(rh.m); err == nil {
+				info.ech = cfg
+			}
+		}
+		if len(info.ech) == 0 {
+			// The site publishes no ECH: borrow Cloudflare's shared config, if the edge accepts it for this host.
+			info.ech = e.borrowECH(ctx, key)
 		}
 	}
 	e.cfMu.Lock()
@@ -179,6 +185,67 @@ func (e *core) classify(ctx context.Context, host string) (*cfInfo, error) {
 	e.cfCache[key] = info
 	e.cfMu.Unlock()
 	return info, nil
+}
+
+// echDonor is a Cloudflare host whose HTTPS RR always carries the shared ECHConfigList.
+const echDonor = "crypto.cloudflare.com"
+
+// donorECH returns the ECHConfigList of echDonor, cached for its DNS TTL (1 min .. 1 h).
+func (e *core) donorECH(ctx context.Context) ([]byte, error) {
+	e.donorMu.Lock()
+	defer e.donorMu.Unlock()
+	if len(e.donor) > 0 && time.Now().Before(e.donorExp) {
+		return e.donor, nil
+	}
+	m, err := e.dohRaw(ctx, echDonor, 65)
+	if err != nil {
+		return nil, err
+	}
+	cfg, ttl, err := parseHTTPSRR(m)
+	if err != nil {
+		return nil, err
+	}
+	e.donor, e.donorExp = cfg, time.Now().Add(min(max(ttl, time.Minute), time.Hour))
+	return cfg, nil
+}
+
+// borrowECH test-handshakes host with the donor's config. It returns the config that was accepted, or nil so that
+// the caller keeps the no-ECH behaviour instead of breaking a site that is reachable today.
+func (e *core) borrowECH(ctx context.Context, host string) []byte {
+	cfg, err := e.donorECH(ctx)
+	if err != nil {
+		logf("ECH fallback for %s: cannot get config of %s: %v", host, echDonor, err)
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	for attempt := 0; attempt < 2; attempt++ {
+		raw, err := e.dialForced(ctx, "443")
+		if err != nil {
+			logf("ECH fallback for %s: %v", host, err)
+			return nil
+		}
+		c := tls.Client(raw, &tls.Config{
+			ServerName:                     host,
+			MinVersion:                     tls.VersionTLS13,
+			EncryptedClientHelloConfigList: cfg,
+		})
+		err = c.HandshakeContext(ctx)
+		accepted := err == nil && c.ConnectionState().ECHAccepted
+		raw.Close()
+		if accepted {
+			logf("ECH fallback for %s: accepted with config of %s", host, echDonor)
+			return cfg
+		}
+		var rej *tls.ECHRejectionError
+		if errors.As(err, &rej) && len(rej.RetryConfigList) > 0 {
+			cfg = rej.RetryConfigList
+			continue
+		}
+		logf("ECH fallback for %s: not accepted: %v", host, err)
+		break
+	}
+	return nil
 }
 
 // dialECHHost: TCP to the pinned IP, TLS 1.3 + ECH with the site's own config (inner SNI = host).
