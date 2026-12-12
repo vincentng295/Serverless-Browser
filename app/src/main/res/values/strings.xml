@@ -327,4 +327,26 @@
     <string name="console_navigated">Navigated to %1$s</string>
     <string name="console_blocked">blocked by ad block</string>
     <string name="console_no_tab">This tab is closed.</string>
+    <string name="us_title">User scripts</string>
+    <string name="us_import">Import .js files</string>
+    <string name="us_new">New script</string>
+    <string name="us_more">More</string>
+    <string name="us_enable_all">Enable all</string>
+    <string name="us_disable_all">Disable all</string>
+    <string name="us_delete_all">Delete all</string>
+    <string name="us_read_only">Manage scripts in the first window</string>
+    <string name="us_empty">No scripts yet</string>
+    <string name="us_mode_all">All pages</string>
+    <string name="us_mode_white">Only these (whitelist)</string>
+    <string name="us_mode_black">All except these (blacklist)</string>
+    <string name="us_rules">Pages</string>
+    <string name="us_edit">Edit code</string>
+    <string name="us_up">Move up</string>
+    <string name="us_down">Move down</string>
+    <string name="us_delete_confirm">This cannot be undone.</string>
+    <string name="us_add_site">+ Add %1$s</string>
+    <string name="us_too_big">Too large to edit here</string>
+    <string name="us_unsupported">This WebView cannot inject scripts. Update Android System WebView.</string>
+    <string name="us_imported">Imported: %1$d, failed: %2$d</string>
+    <string name="us_unsupported_api">These features are not supported</string>
 </resources>

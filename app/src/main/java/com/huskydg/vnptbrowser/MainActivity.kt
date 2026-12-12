@@ -82,6 +82,7 @@ class Tab(val web: WebView) {
     var cth: androidx.webkit.ScriptHandler? = null
     var ubo: androidx.webkit.ScriptHandler? = null
     var bgp: androidx.webkit.ScriptHandler? = null
+    var userScripts: List<androidx.webkit.ScriptHandler> = emptyList()
     /** Isolated tab ("Tab độc lập"): name of its temporary WebView profile (own cookies/storage/cache), null for normal tabs. */
     var profile: String? = null
     var cookies: CookieManager? = null
@@ -489,6 +490,7 @@ open class MainActivity : AppCompatActivity() {
         installUbo(tab)
         w.addJavascriptInterface(BgPlayBridge(this, tab) { bgTab = it; askNotifications() }, BgPlay.bridgeName)
         installBgPlay(tab)
+        installUserScripts(tab, UserScriptRepo(this).injections())
         w.setBackgroundColor(if (tab.profile != null) ISO_BG else pal.surface)
 
         w.setOnScrollChangeListener { _, _, y, _, oy ->
@@ -945,6 +947,64 @@ open class MainActivity : AppCompatActivity() {
         t.bgp = WebViewCompat.addDocumentStartJavaScript(t.web, BgPlay.script, setOf("*"))
     }
 
+    private fun installUserScripts(t: Tab, scripts: List<String>) {
+        t.userScripts.forEach { it.remove() }; t.userScripts = emptyList()
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        t.userScripts = scripts.map { WebViewCompat.addDocumentStartJavaScript(t.web, it, setOf("*")) }
+    }
+
+    private fun userScriptsChanged() {
+        val scripts = UserScriptRepo(this).injections()
+        instances.toList().forEach { a -> if (a.live) a.tabs.forEach { a.installUserScripts(it, scripts) } }
+        cur?.web?.reload()
+    }
+
+    private fun showUserScripts() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) toast(getString(R.string.us_unsupported))
+        showPage {
+            val site = cur?.url?.takeIf { it.startsWith("http") }?.let { hostName(it).removePrefix("www.") }
+            UserScriptsPage(Ui(this, pal), UserScriptRepo(this), pageHost, site, SecondWindow.active,
+                { scriptLauncher.launch(arrayOf("*/*")) }, { userScriptsChanged() })
+        }
+    }
+
+    /** Several .js files can be picked at once. */
+    private val scriptLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@registerForActivityResult
+        val repo = UserScriptRepo(this)
+        var added = 0
+        var failed = 0
+        val unsupported = mutableListOf<String>()
+        for (uri in uris) {
+            try {
+                val name = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: uri.lastPathSegment ?: "script.js"
+                if (!name.endsWith(".js", true)) { failed++; continue }
+                val bytes = contentResolver.openInputStream(uri)!!.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(16384)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        require(out.size() <= 2_000_000)
+                    }
+                    out.toByteArray()
+                }
+                val code = String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
+                val s = repo.add(code, name)
+                added++
+                val missing = UserScripts.parseMeta(code).unsupported
+                if (missing.isNotEmpty()) unsupported += s.name + ": " + missing.joinToString(", ")
+            } catch (e: Exception) { failed++ }
+        }
+        toast(getString(R.string.us_imported, added, failed))
+        if (added > 0) userScriptsChanged()
+        (page as? UserScriptsPage)?.refresh()
+        if (unsupported.isNotEmpty()) MaterialAlertDialogBuilder(this).setTitle(R.string.us_unsupported_api)
+            .setMessage(unsupported.joinToString("\n")).setPositiveButton(R.string.ok, null).show()
+    }
+
     private var bgTab: Tab? = null
 
     /** Artwork for the media notification, fetched through the engine like the page itself; scaled down for the notification. */
@@ -1369,6 +1429,7 @@ open class MainActivity : AppCompatActivity() {
             trafficLog = { showTrafficLog() },
             crashLogs = { showCrashLogs() },
             console = { showConsole() },
+            userScripts = { showUserScripts() },
             connTest = { showConnTest() },
             engineInfo = { showEngineInfo() },
             defaultBrowser = { setDefaultBrowser() },

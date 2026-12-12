@@ -327,4 +327,26 @@
     <string name="console_navigated">Đã chuyển tới %1$s</string>
     <string name="console_blocked">bị chặn bởi chặn quảng cáo</string>
     <string name="console_no_tab">Tab này đã đóng.</string>
+    <string name="us_title">User script</string>
+    <string name="us_import">Nhập tệp .js</string>
+    <string name="us_new">Script mới</string>
+    <string name="us_more">Thêm</string>
+    <string name="us_enable_all">Bật tất cả</string>
+    <string name="us_disable_all">Tắt tất cả</string>
+    <string name="us_delete_all">Xóa tất cả</string>
+    <string name="us_read_only">Quản lý script ở cửa sổ thứ nhất</string>
+    <string name="us_empty">Chưa có script nào</string>
+    <string name="us_mode_all">Tất cả trang</string>
+    <string name="us_mode_white">Chỉ các trang này (whitelist)</string>
+    <string name="us_mode_black">Trừ các trang này (blacklist)</string>
+    <string name="us_rules">Trang áp dụng</string>
+    <string name="us_edit">Sửa mã</string>
+    <string name="us_up">Chuyển lên</string>
+    <string name="us_down">Chuyển xuống</string>
+    <string name="us_delete_confirm">Không thể hoàn tác.</string>
+    <string name="us_add_site">+ Thêm %1$s</string>
+    <string name="us_too_big">Tệp quá lớn để sửa tại đây</string>
+    <string name="us_unsupported">WebView này không chèn được script. Hãy cập nhật Android System WebView.</string>
+    <string name="us_imported">Đã nhập: %1$d, lỗi: %2$d</string>
+    <string name="us_unsupported_api">Các tính năng sau chưa được hỗ trợ</string>
 </resources>
